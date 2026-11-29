@@ -55,6 +55,28 @@ export namespace wechat {
 	        this.SavePath = source["SavePath"];
 	    }
 	}
+	export class WxAppInfo {
+	    wxid: string;
+	    nickname: string;
+	    description: string;
+	    avatar: string;
+	    principal_name: string;
+	    source: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WxAppInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.wxid = source["wxid"];
+	        this.nickname = source["nickname"];
+	        this.description = source["description"];
+	        this.avatar = source["avatar"];
+	        this.principal_name = source["principal_name"];
+	        this.source = source["source"];
+	    }
+	}
 	export class WxapkgItem {
 	    UUID: string;
 	    WxId: string;

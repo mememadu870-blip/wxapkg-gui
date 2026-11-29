@@ -38,6 +38,10 @@ export function OpenUrl(arg1) {
   return window['go']['main']['AppService']['OpenUrl'](arg1);
 }
 
+export function QueryAppInfo(arg1) {
+  return window['go']['main']['AppService']['QueryAppInfo'](arg1);
+}
+
 export function ScanWxapkgItem(arg1, arg2) {
   return window['go']['main']['AppService']['ScanWxapkgItem'](arg1, arg2);
 }

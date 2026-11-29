@@ -11,6 +11,7 @@ import SettingsDialog from "./components/SettingsDialog.vue";
 import {wechat} from "../wailsjs/go/models";
 import WxapkgItem = wechat.WxapkgItem;
 import UnpackOptions = wechat.UnpackOptions;
+import WxAppInfo = wechat.WxAppInfo;
 import * as AppService from '../wailsjs/go/main/AppService';
 
 interface OutputDirSelectionPayload {
@@ -39,12 +40,14 @@ const tableKey = ref<string>('main-table')
 const defaultOutputDir = ref('')
 const lastOutputDir = ref('')
 const sessionOutputDir = ref('')
+const appInfos = ref<Record<string, WxAppInfo | 'loading'>>({})
 
 const filteredItems = computed(() => {
   if (!search.value.trim()) return wxapkgItems.value
   const queryStr = search.value.toLowerCase().trim()
   return wxapkgItems.value.filter(item =>
     item.WxId.toLowerCase().includes(queryStr) ||
+    appInfoName(item).toLowerCase().includes(queryStr) ||
     item.Location.toLowerCase().includes(queryStr)
   )
 })
@@ -57,11 +60,43 @@ function openFolder(folder: string) {
   AppService.OpenPath(folder).catch(e => toast.error('打开目录失败', e))
 }
 
+function appInfoName(item: WxapkgItem): string {
+  const info = appInfos.value[item.UUID]
+  return info && info !== 'loading' ? info.nickname : ''
+}
+
+function appInfoTooltip(item: WxapkgItem): string {
+  const info = appInfos.value[item.UUID]
+  if (!info || info === 'loading') return ''
+  if (!info.nickname) return '未查询到名称'
+  const lines = [info.nickname]
+  if (info.principal_name) lines.push(`主体：${info.principal_name}`)
+  if (info.description) lines.push(info.description)
+  if (info.source === 'local') lines.push('（在线查询失败，名称取自小程序包内的导航栏标题）')
+  return lines.join('\n')
+}
+
+async function loadAppInfos(items: WxapkgItem[]) {
+  const queue = items.filter(item => !appInfos.value[item.UUID])
+  queue.forEach(item => appInfos.value[item.UUID] = 'loading')
+  const worker = async () => {
+    for (let item = queue.shift(); item; item = queue.shift()) {
+      try {
+        appInfos.value[item.UUID] = await AppService.QueryAppInfo(item)
+      } catch {
+        appInfos.value[item.UUID] = new WxAppInfo({ wxid: item.WxId, nickname: '' })
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker))
+}
+
 function confirmScan(path: ScanPathItem) {
   AppService.ScanWxapkgItem(path.path, path.scan)
     .then((v: WxapkgItem[]) => {
       if (!v) v = []
       wxapkgItems.value = v
+      loadAppInfos(v)
       toast.info('扫描小程序完成', `共 ${v.length} 个结果`)
     })
     .catch(e => toast.error('扫描小程序出错', e))
@@ -152,6 +187,7 @@ function handleDialogHide() {
 
 function clearAll() {
   wxapkgItems.value = []
+  appInfos.value = {}
   toast.info('清空', '已清空所有小程序')
 }
 
@@ -223,7 +259,7 @@ onBeforeUnmount(() => {
           v-model="search"
           class="search-input"
           type="text"
-          placeholder="搜索小程序 ID 或路径"
+          placeholder="搜索小程序名称、ID 或路径"
         />
       </div>
       <div class="search-actions">
@@ -272,6 +308,18 @@ onBeforeUnmount(() => {
             {{ search ? `没有搜索到与 "${search}" 相关的小程序` : '没有小程序，请扫描或添加' }}
           </div>
         </template>
+
+        <Column header="名称" style="width: 180px">
+          <template #body="{ data }">
+            <div v-if="appInfos[data.UUID] === 'loading'" style="color: var(--color-text-tertiary)">查询中…</div>
+            <div v-else-if="appInfoName(data)" v-tooltip.bottom="appInfoTooltip(data)"
+                 style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis"
+                 :style="appInfos[data.UUID] && (appInfos[data.UUID] as WxAppInfo).source === 'local' ? 'font-style: italic' : ''">
+              {{ appInfoName(data) }}
+            </div>
+            <div v-else style="color: var(--color-text-tertiary)">-</div>
+          </template>
+        </Column>
 
         <Column header="小程序 ID" field="WxId" style="width: 170px">
           <template #body="{ data }">

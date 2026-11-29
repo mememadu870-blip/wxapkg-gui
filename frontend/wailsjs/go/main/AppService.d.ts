@@ -21,6 +21,8 @@ export function OpenPath(arg1:string):Promise<void>;
 
 export function OpenUrl(arg1:string):Promise<void>;
 
+export function QueryAppInfo(arg1:wechat.WxapkgItem):Promise<wechat.WxAppInfo>;
+
 export function ScanWxapkgItem(arg1:string,arg2:boolean):Promise<Array<wechat.WxapkgItem>>;
 
 export function UnpackWxapkgItem(arg1:wechat.WxapkgItem,arg2:wechat.UnpackOptions):Promise<void>;

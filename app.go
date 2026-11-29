@@ -114,6 +114,10 @@ func (a *AppService) generateWxapkgItemDemo() ([]wechat.WxapkgItem, error) {
 	return items, nil
 }
 
+func (a *AppService) QueryAppInfo(item wechat.WxapkgItem) wechat.WxAppInfo {
+	return wechat.QueryAppInfo(item)
+}
+
 func (a *AppService) ClipboardSetText(text string) error {
 	return runtime.ClipboardSetText(a.ctx, text)
 }
