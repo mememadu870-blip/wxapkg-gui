@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -127,7 +128,13 @@ func (u *Unpacker) init() error {
 	}
 
 	// 直接使用前端传入的SavePath
-	u.item.UnpackSavePath = u.options.SavePath
+	if strings.TrimSpace(u.options.SavePath) == "" {
+		return errors.New("未设置解包输出路径")
+	}
+	u.item.UnpackSavePath, err = filepath.Abs(u.options.SavePath)
+	if err != nil {
+		return errors.Errorf("检查解包输出路径 '%s' 出错，%v", u.options.SavePath, err)
+	}
 
 	return nil
 }
@@ -165,7 +172,7 @@ func (u *Unpacker) analyzeAll() error {
 }
 
 func (u *Unpacker) isDecryptedWxapkgFile(data []byte) bool {
-	if len(data) < 13 {
+	if len(data) < 14 {
 		return false
 	}
 
@@ -183,18 +190,27 @@ func (u *Unpacker) analyze(data []byte, wxapkgFilePath string) ([]*WxapkgFileIte
 		bodyInfoLength  uint32
 		lastMark        uint8
 	)
-	_ = binary.Read(f, binary.BigEndian, &firstMark)
-	_ = binary.Read(f, binary.BigEndian, &info1)
-	_ = binary.Read(f, binary.BigEndian, &indexInfoLength)
-	_ = binary.Read(f, binary.BigEndian, &bodyInfoLength)
-	_ = binary.Read(f, binary.BigEndian, &lastMark)
+	var readErr error
+	read := func(v any) {
+		if readErr == nil {
+			readErr = binary.Read(f, binary.BigEndian, v)
+		}
+	}
+	read(&firstMark)
+	read(&info1)
+	read(&indexInfoLength)
+	read(&bodyInfoLength)
+	read(&lastMark)
 
-	if firstMark != 0xBE || lastMark != 0xED {
+	if readErr != nil || firstMark != 0xBE || lastMark != 0xED {
 		return nil, errors.New("wxapkg 文件结构不合法")
 	}
 
 	var fileCount uint32
-	_ = binary.Read(f, binary.BigEndian, &fileCount)
+	read(&fileCount)
+	if readErr != nil {
+		return nil, errors.Errorf("读取文件数量失败，%v", readErr)
+	}
 	if fileCount > 102400 {
 		return nil, errors.Errorf("文件总数量 %d 超出上限 102400", fileCount)
 	}
@@ -203,48 +219,53 @@ func (u *Unpacker) analyze(data []byte, wxapkgFilePath string) ([]*WxapkgFileIte
 	var result = make([]*WxapkgFileItemStructure, fileCount)
 	for i := uint32(0); i < fileCount; i++ {
 		var nameLen = uint32(0)
-		_ = binary.Read(f, binary.BigEndian, &nameLen)
+		read(&nameLen)
+		if readErr != nil {
+			return nil, errors.Errorf("读取第 %d 个文件索引失败，%v", i+1, readErr)
+		}
 
 		if nameLen > 1024 {
 			return nil, errors.Errorf("文件名长度 %d 超出上限 1024 字节", nameLen)
 		}
 
 		var nameBytes = make([]byte, nameLen)
-		_, _ = io.ReadAtLeast(f, nameBytes, int(nameLen))
+		if _, err := io.ReadFull(f, nameBytes); err != nil {
+			return nil, errors.Errorf("读取第 %d 个文件名失败，%v", i+1, err)
+		}
 
 		var item = &WxapkgFileItemStructure{
 			rawFileData: &data,
 			rawFilePath: &wxapkgFilePath,
 		}
-		_ = binary.Read(f, binary.BigEndian, &item.offset)
-		_ = binary.Read(f, binary.BigEndian, &item.size)
+		read(&item.offset)
+		read(&item.size)
+		if readErr != nil {
+			return nil, errors.Errorf("读取文件 %s 的偏移和长度失败，%v", nameBytes, readErr)
+		}
 
 		// check if a file path exists, use a.txt -> a-1.txt -> a-2.txt
 		var j = 1
 		var name = string(nameBytes)
+		var ext = path.Ext(name)
+		var stem = name[:len(name)-len(ext)]
 		item.name = name
 		for u.fileNameMap[item.name] {
-			dot := strings.LastIndex(name, ".")
-			if dot == -1 { // no extension
-				item.name = fmt.Sprintf("%s-%d", item.name, j)
-			} else {
-				item.name = fmt.Sprintf("%s-%d%s", item.name[:dot], j, item.name[dot:])
-			}
+			item.name = fmt.Sprintf("%s-%d%s", stem, j, ext)
 			j++
 		}
 		u.fileNameMap[item.name] = true
 
 		// combine paths and check
-		var err error
-		item.savePath, err = filepath.Abs(filepath.Join(u.item.UnpackSavePath, item.name))
-		if err != nil {
-			return nil, errors.Errorf("文件名拼接出错，%v", err)
-		}
-		if !strings.HasPrefix(item.savePath, u.item.UnpackSavePath) {
+		item.savePath = filepath.Join(u.item.UnpackSavePath, item.name)
+		rel, err := filepath.Rel(u.item.UnpackSavePath, item.savePath)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 			return nil, errors.Errorf("文件名 %s 会导致目录穿越", item.name)
 		}
 		if item.size > 10*1024*1024 {
 			return nil, errors.Errorf("文件名 %s 标记长度 %d 超出上限 10 MB", item.name, item.size)
+		}
+		if uint64(item.offset)+uint64(item.size) > uint64(len(data)) {
+			return nil, errors.Errorf("文件 %s 的数据范围 [%d, %d) 超出 wxapkg 文件长度 %d", item.name, item.offset, uint64(item.offset)+uint64(item.size), len(data))
 		}
 
 		result[i] = item
@@ -308,10 +329,11 @@ func (u *Unpacker) unpack(thread int, callback func(item *WxapkgItem)) bool {
 
 			for d := range chFiles {
 				u.locker.Lock()
-				if hasError {
-					return
-				}
+				stop := hasError
 				u.locker.Unlock()
+				if stop {
+					continue // drain the channel so the producer never blocks
+				}
 
 				dir := filepath.Dir(d.savePath)
 				err := os.MkdirAll(dir, os.ModePerm)

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	uuidlib "github.com/google/uuid"
+	"github.com/pkg/errors"
 	"golang.org/x/crypto/pbkdf2"
 )
 
@@ -57,6 +58,10 @@ func decryptWxapkgFile(wxid string, dataByte []byte) ([]byte, error) {
 		salt = "saltiest"
 		iv   = "the iv: 16 bytes"
 	)
+
+	if len(dataByte) < 1024+6 {
+		return nil, errors.Errorf("加密文件长度 %d 字节过短，至少需要 %d 字节", len(dataByte), 1024+6)
+	}
 
 	dk := pbkdf2.Key([]byte(wxid), []byte(salt), 1000, 32, sha1.New)
 	block, _ := aes.NewCipher(dk)

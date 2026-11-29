@@ -30,12 +30,6 @@ func (a *AppService) startup(ctx context.Context) {
 	a.ctx = ctx
 }
 
-// storeItem stores the item and returns a pointer to it for modification
-func (a *AppService) storeItem(item *wechat.WxapkgItem) *wechat.WxapkgItem {
-	a.items.Store(item.UUID, item)
-	return item
-}
-
 // GetWxapkgItem returns the latest state of the item by UUID (push-pull pattern)
 func (a *AppService) GetWxapkgItem(uuid string) *wechat.WxapkgItem {
 	if val, ok := a.items.Load(uuid); ok {
@@ -125,10 +119,12 @@ func (a *AppService) ClipboardSetText(text string) error {
 }
 
 func (a *AppService) UnpackWxapkgItem(item wechat.WxapkgItem, options wechat.UnpackOptions) {
-	itemPtr := a.storeItem(&item)
+	initial := item
+	a.items.Store(item.UUID, &initial)
 	ctx := a.ctx
-	wechat.NewUnpacker(itemPtr, &options).UnpackWithStatusCallback(func(item *wechat.WxapkgItem) {
-		a.items.Store(item.UUID, item)
+	wechat.NewUnpacker(&item, &options).UnpackWithStatusCallback(func(item *wechat.WxapkgItem) {
+		snapshot := *item
+		a.items.Store(item.UUID, &snapshot)
 		runtime.EventsEmit(ctx, "unpack:progress-changed", item.UUID)
 	})
 }
