@@ -2,6 +2,8 @@
 
 > **免责声明**：此工具仅限于学习和研究软件内含的设计思想和原理，用户承担因使用此工具而导致的所有法律和相关责任！作者不承担任何法律责任！
 
+> **说明**：本仓库是 [wux1an/wxapkg](https://github.com/wux1an/wxapkg) 的修改版本，原始代码版权归原作者 [@wux1an](https://github.com/wux1an) 所有。本仓库在原项目基础上修复了若干稳定性与安全问题，并新增了小程序名称显示功能（详见下文），完整提交历史已保留。原项目未附带开源许可证，如原作者对本仓库有任何异议，请提交 Issue，将第一时间处理或删除。
+
 基于 [Wails](https://wails.io) 构建的微信小程序 (`.wxapkg`) 解密与解包桌面工具，支持 Windows 与 macOS。
 
 ![界面截图](assets/screenshot.png)
@@ -38,7 +40,7 @@
 
 ## ⚒️ 安装
 
-直接从 [Releases](https://github.com/wux1an/wxapkg/releases/latest) 下载对应平台的预编译版本，双击运行即可。
+原版可从原作者的 [Releases](https://github.com/wux1an/wxapkg/releases/latest) 下载对应平台的预编译版本；包含本仓库修改的版本请按下文“自行编译”构建。
 
 ## 🛠️ 自行编译
 
@@ -70,6 +72,13 @@ CGO_ENABLED=0 wails build -platform windows/amd64
 ```
 
 > Windows 版本依赖 WebView2 运行时（Win10/11 一般已自带），打开白屏时请安装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+
+## 🙏 致谢
+
+- 原作者 [@wux1an](https://github.com/wux1an)：项目设计与绝大部分实现，原仓库 [wux1an/wxapkg](https://github.com/wux1an/wxapkg)
+- 贡献者 [@airline233](https://github.com/airline233) 等原项目的所有贡献者
+- [Wails](https://wails.io)、[PrimeVue](https://primevue.org) 等开源项目
+- 小程序名称在线查询接口来自 [kainy.cn](https://kainy.cn)，与原项目早期版本及 [wedecode](https://github.com/biggerstar/wedecode) 使用的接口相同
 
 ## 🔗 参考
 
