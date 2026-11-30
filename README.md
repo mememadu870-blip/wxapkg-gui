@@ -12,7 +12,29 @@
 - [x] 手动指定小程序文件、目录或安装目录
 - [x] 解析并还原成小程序原始源码文件结构
 - [x] 代码美化（JSON / HTML / JavaScript）
-- [ ] 获取小程序信息
+- [x] 显示小程序名称（在线查询 + 离线回退，支持按名称搜索）
+
+### 小程序名称
+
+扫描完成后，列表“名称”列会自动显示每个小程序的名称：
+
+1. **在线查询**：使用小程序 AppID（即“小程序 ID”列中 `wx` 开头的 18 位 ID，与个人微信号无关）请求 `https://kainy.cn/api/weapp/info/`，获取正式名称、主体和简介，鼠标悬停名称可查看详情。
+2. **离线回退**：在线查询失败时，从小程序包内 `app-config.json` 读取导航栏标题（`navigationBarTitleText`），以*斜体*显示，仅供参考。
+3. **本地缓存**：在线查询结果缓存在用户配置目录下的 `wxapkg-gui/appinfo-cache.json`（Windows 为 `%APPDATA%\wxapkg-gui\appinfo-cache.json`），下次无需重新查询。
+
+> 在线查询只会把小程序 AppID 发送给第三方接口，不包含任何个人信息。
+
+## 🔒 稳定性与安全修复
+
+| 问题 | 修复前 | 修复后 |
+|---|---|---|
+| 写入失败后卡死 | 任一文件写入失败（磁盘满、权限、路径冲突）时解包永久卡住，只能重启 | 立即停止并在界面显示错误原因 |
+| 目录穿越 | 前缀校验不严，恶意包可将文件写到输出目录的同级目录 | 基于 `filepath.Rel` 校验，越出输出目录即拒绝 |
+| 偏移越界 | 构造的包中 `offset + size` 超出文件长度会导致程序闪退 | 解析阶段校验数据范围并报错 |
+| 加密文件过短 | 小于 1030 字节的加密包导致闪退 | 解密前校验长度并报错 |
+| 索引读取错误被忽略 | 文件截断时静默读到错误数据 | 报出具体出错的文件 |
+| 重名文件命名 | 第 3 个重名文件被命名为 `a-2-1.txt` | 依次命名为 `a-1.txt`、`a-2.txt` |
+| 进度数据竞争 | 前端读取进度与解包线程同时读写同一对象 | 前端读取进度快照 |
 
 ## ⚒️ 安装
 
@@ -24,7 +46,7 @@
 
 ```bash
 # 安装 Wails CLI（自动安装 Go 依赖）
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 
 # 安装前端依赖
 cd frontend && npm install && cd ..
@@ -36,6 +58,18 @@ cd frontend && npm install && cd ..
 wails build    # 构建到 build/bin/
 wails dev      # 开发模式（热更新）
 ```
+
+其他平台
+
+```bash
+# Linux（Ubuntu 22.04+，需先安装 libgtk-3-dev libwebkit2gtk-4.1-dev）
+wails build -tags webkit2_41
+
+# 在 Linux/macOS 上交叉编译 Windows x64 版本
+CGO_ENABLED=0 wails build -platform windows/amd64
+```
+
+> Windows 版本依赖 WebView2 运行时（Win10/11 一般已自带），打开白屏时请安装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
 ## 🔗 参考
 
