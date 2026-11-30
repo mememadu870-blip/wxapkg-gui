@@ -54,7 +54,7 @@ go test -race ./wechat/
 ### 小程序名称
 
 - **wxid 是小程序 AppID**：即 `wx` 开头的 18 位 ID，是公开信息，与个人微信号无关。
-- **kainy.cn 接口不可用**：旧版 wxapkg 和 wedecode 使用的 `https://kainy.cn/api/weapp/info/` 被 Cloudflare 拦截，云服务器和普通家庭网络（Windows 客户端）都返回验证页，v2.1.1 起已弃用。
+- **kainy.cn 接口不可用**：旧版 wxapkg 和 wedecode 使用的 `https://kainy.cn/api/weapp/info/` 在云服务器上被 Cloudflare 拦截（返回验证页），在用户的 Windows 家庭网络中查询也全部失败，v2.1.1 起已弃用。
 - **微信官方页面可直接查名称**：`https://mp.weixin.qq.com/mp/waerrpage?type=upgrade&upgradetype=3&appid=<AppID>` 是“需要更新微信”的提示页，HTML 中包含：
   - 名称：`<h2 class="weui_msg_title">…</h2>`
   - 简介：`<p class="weui_msg_desc">…</p>`
