@@ -20,11 +20,11 @@
 
 扫描完成后，列表“名称”列会自动显示每个小程序的名称：
 
-1. **在线查询**：使用小程序 AppID（即“小程序 ID”列中 `wx` 开头的 18 位 ID，与个人微信号无关）请求 `https://kainy.cn/api/weapp/info/`，获取正式名称、主体和简介，鼠标悬停名称可查看详情。
+1. **在线查询**：使用小程序 AppID（即“小程序 ID”列中 `wx` 开头的 18 位 ID，与个人微信号无关）读取微信官方页面 `https://mp.weixin.qq.com/mp/waerrpage?type=upgrade&upgradetype=3&appid=<AppID>`，获取正式名称、简介和头像，鼠标悬停名称可查看简介。
 2. **离线回退**：在线查询失败时，从小程序包内 `app-config.json` 读取导航栏标题（`navigationBarTitleText`），以*斜体*显示，仅供参考。
 3. **本地缓存**：在线查询结果缓存在用户配置目录下的 `wxapkg-gui/appinfo-cache.json`（Windows 为 `%APPDATA%\wxapkg-gui\appinfo-cache.json`），下次无需重新查询。
 
-> 在线查询只会把小程序 AppID 发送给第三方接口，不包含任何个人信息。
+> 在线查询只会把小程序 AppID 发送给微信官方服务器，不包含任何个人信息。
 
 ## 🔒 稳定性与安全修复
 
@@ -78,7 +78,6 @@ CGO_ENABLED=0 wails build -platform windows/amd64
 - 原作者 [@wux1an](https://github.com/wux1an)：项目设计与绝大部分实现，原仓库 [wux1an/wxapkg](https://github.com/wux1an/wxapkg)
 - 贡献者 [@airline233](https://github.com/airline233) 等原项目的所有贡献者
 - [Wails](https://wails.io)、[PrimeVue](https://primevue.org) 等开源项目
-- 小程序名称在线查询接口来自 [kainy.cn](https://kainy.cn)，与原项目早期版本及 [wedecode](https://github.com/biggerstar/wedecode) 使用的接口相同
 
 ## 🔗 参考
 

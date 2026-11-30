@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"html"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -95,16 +97,23 @@ func QueryAppInfo(item WxapkgItem) WxAppInfo {
 	return WxAppInfo{WxId: wxid, Name: localAppTitle(item, wxid), Source: AppInfoSourceLocal}
 }
 
+var (
+	reWeixinTitle   = regexp.MustCompile(`(?s)<h2 class="weui_msg_title">(.*?)</h2>`)
+	reWeixinDesc    = regexp.MustCompile(`(?s)<p class="weui_msg_desc"[^>]*>(.*?)</p>`)
+	reWeixinHeadImg = regexp.MustCompile(`var headimg_url = "([^"]*)"`)
+)
+
+// queryAppInfoOnline reads the name from WeChat's official mini program
+// "update required" page, which embeds the nickname, description and avatar.
 func queryAppInfoOnline(wxid string) (WxAppInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	body, _ := json.Marshal(map[string]string{"appid": wxid})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://kainy.cn/api/weapp/info/", bytes.NewReader(body))
+	url := "https://mp.weixin.qq.com/mp/waerrpage?type=upgrade&upgradetype=3&appid=" + wxid
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return WxAppInfo{}, err
 	}
-	req.Header.Set("Content-Type", "application/json;charset=utf-8")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 	resp, err := http.DefaultClient.Do(req)
@@ -112,21 +121,28 @@ func queryAppInfoOnline(wxid string) (WxAppInfo, error) {
 		return WxAppInfo{}, err
 	}
 	defer resp.Body.Close()
-
-	var result struct {
-		Code   int       `json:"code"`
-		Errors string    `json:"errors"`
-		Data   WxAppInfo `json:"data"`
+	if resp.StatusCode != http.StatusOK {
+		return WxAppInfo{}, errors.Errorf("query app info failed: HTTP %d", resp.StatusCode)
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result); err != nil {
+	page, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
 		return WxAppInfo{}, err
 	}
-	if result.Code != 0 || strings.TrimSpace(result.Data.Name) == "" {
-		return WxAppInfo{}, errors.Errorf("query app info failed: %s", result.Errors)
+
+	info := WxAppInfo{WxId: wxid, Source: AppInfoSourceOnline}
+	if m := reWeixinTitle.FindSubmatch(page); m != nil {
+		info.Name = strings.TrimSpace(html.UnescapeString(string(m[1])))
 	}
-	result.Data.WxId = wxid
-	result.Data.Source = AppInfoSourceOnline
-	return result.Data, nil
+	if info.Name == "" {
+		return WxAppInfo{}, errors.New("query app info failed: name not found")
+	}
+	if m := reWeixinDesc.FindSubmatch(page); m != nil {
+		info.Description = strings.TrimSpace(html.UnescapeString(string(m[1])))
+	}
+	if m := reWeixinHeadImg.FindSubmatch(page); m != nil {
+		info.Avatar = strings.Replace(string(m[1]), "http://", "https://", 1)
+	}
+	return info, nil
 }
 
 func localAppTitle(item WxapkgItem, wxid string) string {
