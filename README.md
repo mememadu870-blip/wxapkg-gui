@@ -40,7 +40,12 @@
 
 ## ⚒️ 安装
 
-原版可从原作者的 [Releases](https://github.com/wux1an/wxapkg/releases/latest) 下载对应平台的预编译版本；包含本仓库修改的版本请按下文“自行编译”构建。
+从本仓库 [Releases](https://github.com/mememadu870-blip/wxapkg/releases/latest) 下载对应平台的预编译版本（Windows 为 `wxapkg-gui-windows-x64.exe`，macOS 为 `wxapkg-gui-darwin.app.zip`），双击运行即可。原版可从原作者的 [Releases](https://github.com/wux1an/wxapkg/releases/latest) 下载。
+
+## 📚 文档
+
+- [更新日志](CHANGELOG.md)：本仓库各版本的修改内容
+- [开发说明与踩坑记录](docs/DEVELOPMENT.md)：目录结构、编译环境、发布流程、问题排查经验
 
 ## 🛠️ 自行编译
 
