@@ -13,7 +13,7 @@ import (
 var assets embed.FS
 
 var version = "v2.1.1"
-var github = "https://github.com/wux1an/wxapkg"
+var github = "https://github.com/mememadu870-blip/wxapkg-gui"
 
 func main() {
 	app := NewAppService()
