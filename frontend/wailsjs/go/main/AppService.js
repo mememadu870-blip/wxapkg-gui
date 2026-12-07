@@ -22,6 +22,10 @@ export function Github() {
   return window['go']['main']['AppService']['Github']();
 }
 
+export function CheckForUpdate() {
+  return window['go']['main']['AppService']['CheckForUpdate']();
+}
+
 export function OpenDirectoryDialog(arg1, arg2) {
   return window['go']['main']['AppService']['OpenDirectoryDialog'](arg1, arg2);
 }

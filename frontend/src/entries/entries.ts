@@ -12,3 +12,4 @@ export class ScanPathItem {
 }
 
 export const EventUnpackProgress = "unpack:progress-changed"
+export const EventUpdateCheckCompleted = "update:check-completed"

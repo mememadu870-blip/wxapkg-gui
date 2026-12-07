@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ScanDialog from "./components/ScanDialog.vue";
-import { EventUnpackProgress, ScanPathItem } from "./entries/entries";
+import { EventUnpackProgress, EventUpdateCheckCompleted, ScanPathItem } from "./entries/entries";
 import DataTable from 'primevue/datatable';
 import Column from 'primevue/column';
 import { formatSize, formatTime, UnpackStatusType, useAppToast } from "./entries/util";
@@ -35,6 +35,7 @@ const wxapkgItems = ref<WxapkgItem[]>([]);
 const toast = useAppToast()
 const version = ref<string>('v0.0.0')
 const github = ref<string>('https://github.com')
+const updateAvailable = ref<string>('')
 const selectedWxapkgItem = ref<WxapkgItem | null>(null);
 const tableKey = ref<string>('main-table')
 const defaultOutputDir = ref('')
@@ -54,6 +55,21 @@ const filteredItems = computed(() => {
 
 function openUrl(url: string) {
   AppService.OpenUrl(url)
+}
+
+function handleUpdateCheckCompleted(data: unknown) {
+  if (typeof data !== 'object' || data === null) return
+  const result = data as { latestVersion?: unknown; error?: unknown }
+  const errorMessage = typeof result.error === 'string' ? result.error : ''
+  if (errorMessage) {
+    toast.error('检查更新失败', errorMessage)
+    return
+  }
+  const latestVersion = typeof result.latestVersion === 'string' ? result.latestVersion : ''
+  if (!latestVersion) return
+
+  updateAvailable.value = latestVersion
+  toast.warning('发现新版本', `最新版本 ${latestVersion}。点击底栏提示查看发布说明。`)
 }
 
 function openFolder(folder: string) {
@@ -240,12 +256,15 @@ onMounted(() => {
   window.runtime.EventsOn(EventUnpackProgress, (uuid: string) => {
     processProgress(uuid)
   })
+  window.runtime.EventsOn(EventUpdateCheckCompleted, handleUpdateCheckCompleted)
   AppService.Version().then(v => version.value = v)
   AppService.Github().then(v => github.value = v)
+  AppService.CheckForUpdate().catch(e => toast.error('检查更新失败', String(e)))
 })
 
 onBeforeUnmount(() => {
   window.runtime.EventsOff(EventUnpackProgress)
+  window.runtime.EventsOff(EventUpdateCheckCompleted)
 })
 </script>
 
@@ -383,6 +402,16 @@ onBeforeUnmount(() => {
     <!-- Footer -->
     <div class="footer">
       <span class="footer-disclaimer">仅供学习研究使用，请勿用于任何侵权或非法用途</span>
+      <button
+        v-if="updateAvailable"
+        class="footer-update"
+        type="button"
+        :aria-label="`发现新版本 ${updateAvailable}，打开发布说明`"
+        @click="openUrl(`${github}/releases/latest`)"
+      >
+        <i class="pi pi-arrow-up-right"></i>
+        新版本 {{ updateAvailable }}
+      </button>
       <a class="footer-right" @click.prevent="openUrl(github)">
         <span class="footer-version">{{ version }}</span>
         <svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="13" height="13">
@@ -586,6 +615,25 @@ onBeforeUnmount(() => {
 .footer-version {
   font-size: 11px;
   color: rgba(0, 0, 0, 0.5);
+}
+
+.footer-update {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 980px;
+  background: rgba(46, 125, 50, 0.1);
+  color: #2e7d32;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.footer-update:hover {
+  background: rgba(46, 125, 50, 0.18);
 }
 
 </style>

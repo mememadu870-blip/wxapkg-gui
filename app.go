@@ -2,14 +2,19 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -139,6 +144,103 @@ func (a *AppService) Version() string {
 
 func (a *AppService) Github() string {
 	return github
+}
+
+func (a *AppService) CheckForUpdate() {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	go func() {
+		latestVersion, err := fetchLatestVersion(ctx)
+		if err != nil {
+			runtime.EventsEmit(ctx, "update:check-completed", map[string]string{
+				"latestVersion": "",
+				"error":         err.Error(),
+			})
+			return
+		}
+		runtime.EventsEmit(ctx, "update:check-completed", map[string]string{
+			"latestVersion": latestVersion,
+			"error":         "",
+		})
+	}()
+}
+
+func fetchLatestVersion(parent context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/mememadu870-blip/wxapkg-gui/releases/latest", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "wxapkg-gui/"+version)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("GitHub Releases request failed: %s", resp.Status)
+	}
+
+	var release struct {
+		TagName string `json:"tag_name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&release); err != nil {
+		return "", fmt.Errorf("decode GitHub release: %w", err)
+	}
+	newer, err := isNewerVersion(release.TagName, version)
+	if err != nil {
+		return "", err
+	}
+	if !newer {
+		return "", nil
+	}
+	return release.TagName, nil
+}
+
+func isNewerVersion(candidate, current string) (bool, error) {
+	candidateParts, candidatePrerelease, err := parseVersion(candidate)
+	if err != nil {
+		return false, err
+	}
+	currentParts, currentPrerelease, err := parseVersion(current)
+	if err != nil {
+		return false, err
+	}
+
+	for i := range candidateParts {
+		if candidateParts[i] != currentParts[i] {
+			return candidateParts[i] > currentParts[i], nil
+		}
+	}
+	return currentPrerelease && !candidatePrerelease, nil
+}
+
+func parseVersion(raw string) ([3]uint64, bool, error) {
+	var parts [3]uint64
+	raw = strings.TrimPrefix(raw, "v")
+	core, _, _ := strings.Cut(raw, "+")
+	core, _, prerelease := strings.Cut(core, "-")
+	segments := strings.Split(core, ".")
+	if len(segments) != len(parts) {
+		return parts, false, fmt.Errorf("invalid version %q", raw)
+	}
+	for i, segment := range segments {
+		if segment == "" {
+			return parts, false, fmt.Errorf("invalid version %q", raw)
+		}
+		value, err := strconv.ParseUint(segment, 10, 64)
+		if err != nil {
+			return parts, false, fmt.Errorf("invalid version %q: %w", raw, err)
+		}
+		parts[i] = value
+	}
+	return parts, prerelease, nil
 }
 
 func (a *AppService) OpenUrl(url string) error {
